@@ -2,9 +2,6 @@
   "name": "remotion-demo",
   "version": "1.0.0",
   "private": true,
-  "scripts": {
-    "render": "bun render.ts"
-  },
   "dependencies": {
     "@remotion/cli": "4.0.494",
     "remotion": "4.0.494",
