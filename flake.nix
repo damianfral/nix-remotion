@@ -11,12 +11,17 @@
       url = "https://storage.googleapis.com/chrome-for-testing-public/152.0.7977.64/linux64/chrome-headless-shell-linux64.zip";
       flake = false;
     };
+    bun2nix = {
+      url = "github:nix-community/bun2nix";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
   };
 
   outputs = inputs @ {
     self,
     nixpkgs,
     flake-utils,
+    bun2nix,
     ...
   }: let
     mkRpathLibs = pkgs:
@@ -56,6 +61,8 @@
   in
     {
       overlays.default = final: prev: {
+        bun2nix = bun2nix.packages.${final.system}.default;
+
         chrome-headless-shell = final.stdenv.mkDerivation {
           name = "chrome-headless-shell";
           version = "152.0.7977.64";
@@ -74,28 +81,40 @@
             ln -s $out/libexec/chrome-headless-shell/chrome-headless-shell $out/bin/
           '';
         };
-        remotion-render = with final;
-          writeShellScriptBin "remotion-render" ''
-            set -euo pipefail
-            export PATH="${final.patchelf}/bin:${bun}/bin:${nodejs}/bin:${ffmpeg-full}/bin:$PATH"
-            export CHROME_PATH=${chrome-headless-shell}/bin/chrome-headless-shell
-            dir="''${1:-./}"
-            composition="''${2}"
-            outName="''${3:-out/demo.webm}"
-            entry="''${4:-src/index.tsx}"
-            cd "$dir"
-            bun install
-            ${self.lib.patchRemotionCompositor final {
-              compositorDir = "$PWD/node_modules/@remotion/compositor-linux-x64-gnu";
-              chromeHeadlessShell = final.chrome-headless-shell;
-              ffmpeg = ffmpeg-full;
-            }}
-            ${self.lib.renderRemotion {
-              entry = "$entry";
-              composition = "$composition";
-              out = "$outName";
-            }}
-          '';
+
+        patch-remotion-compositor = final.writeShellScriptBin "patch-remotion-compositor" ''
+          set -euo pipefail
+          dir="''${1}"
+          export PATH="${final.patchelf}/bin:${final.ffmpeg-full}/bin:${final.chrome-headless-shell}/bin:$PATH"
+          ${self.lib.patchRemotionCompositor final {
+            compositorDir = "$dir/node_modules/@remotion/compositor-linux-x64-gnu";
+            chromeHeadlessShell = final.chrome-headless-shell;
+            ffmpeg = final.ffmpeg-full;
+          }}
+        '';
+
+        remotion-render = final.writeShellScriptBin "remotion-render" ''
+          set -euo pipefail
+          dir="$1"
+          entry="$2"
+          composition="$3"
+          outdir="$4"
+          outfile="$outdir/$composition.webm"
+          pushd "$dir"
+          export PATH="${final.nodejs}/bin:${final.chrome-headless-shell}/bin:$PWD/node_modules/.bin:$dir/node_modules/.bin:$PATH"
+          mkdir -p "$(dirname "$outfile")"
+          export CHROME_PATH="${final.chrome-headless-shell}/bin/chrome-headless-shell"
+          remotion render "$entry" "$composition" "$outfile" \
+            --browser-executable=${final.chrome-headless-shell}/bin/chrome-headless-shell \
+            --chrome-mode=headless-shell \
+            --codec=vp9 \
+            --audio-codec=opus \
+            --chrome-flag=--no-sandbox \
+            --chrome-flag=--disable-setuid-sandbox \
+            --chrome-flag=--disable-dev-shm-usage \
+            --chrome-flag=--disable-gpu
+          popd
+        '';
       };
 
       lib = {
@@ -118,34 +137,19 @@
               "${compositorDir}:${pkgs.lib.makeLibraryPath (mkRpathLibs pkgs)}" \
               "$COMPOSITOR_BIN"
           fi
-
-          export CHROME_PATH="${chromeHeadlessShell}/bin/chrome-headless-shell"
         '';
 
-        renderRemotion = {
-          entry,
-          composition,
-          out,
-          chromePath ? "$CHROME_PATH",
-        }: ''
-          ./node_modules/.bin/remotion render "${entry}" "${composition}" "${out}" \
-            --browser-executable="${chromePath}" \
-            --chrome-mode=headless-shell \
-            --audio-codec=opus \
-            --chrome-flag=--no-sandbox \
-            --chrome-flag=--disable-setuid-sandbox \
-            --chrome-flag=--disable-dev-shm-usage \
-            --chrome-flag=--disable-gpu
-        '';
-
-        mkRemotionVideo = pkgs: {
+        mkRemotionVideoBun = pkgs: {
           src,
           composition,
           entry ? "src/index.tsx",
-          outName ? "${composition}.webm",
-        }:
-          pkgs.stdenv.mkDerivation {
-            name = "remotion-video-${composition}";
+          bunNix,
+        }: let
+          bunDeps = pkgs.bun2nix.fetchBunDeps {inherit bunNix;};
+        in
+          pkgs.bun2nix.mkDerivation {
+            pname = "remotion-video-${composition}";
+            version = "1.0.0";
             src = pkgs.lib.cleanSourceWith {
               src = src;
               filter = name: _type: let
@@ -153,28 +157,16 @@
               in
                 base != "node_modules" && base != "out";
             };
+            inherit bunDeps;
+            bunInstallFlags = ["--backend=copyfile" "--no-cache"];
             buildInputs = [
               pkgs.chrome-headless-shell
-              pkgs.bun
-              pkgs.nodejs
-              pkgs.patchelf
-              pkgs.ffmpeg_7-full
+              pkgs.patch-remotion-compositor
+              pkgs.remotion-render
             ];
-            dontConfigure = true;
             buildPhase = ''
-              export CHROME_PATH=${pkgs.chrome-headless-shell}/bin/chrome-headless-shell
-              export PATH="${pkgs.patchelf}/bin:${pkgs.bun}/bin:${pkgs.nodejs}/bin:${pkgs.ffmpeg-full}/bin:$PATH"
-              bun install --frozen-lockfile
-              ${self.lib.patchRemotionCompositor pkgs {
-                compositorDir = "$PWD/node_modules/@remotion/compositor-linux-x64-gnu";
-                chromeHeadlessShell = pkgs.chrome-headless-shell;
-                ffmpeg = pkgs.ffmpeg-full;
-              }}
-              mkdir -p "$(dirname "$out/${outName}")"
-              ${self.lib.renderRemotion {
-                inherit entry composition;
-                out = "$out/${outName}";
-              }}
+              patch-remotion-compositor .
+              remotion-render . "${entry}" "${composition}" "$out"
             '';
             installPhase = "true";
           };
@@ -182,8 +174,8 @@
         mkRemotionDevShell = pkgs: {
           src,
           composition,
-          outName ? "out/demo.webm",
-          entry ? "src/index.tsx",
+          entry,
+          outDir ? "out",
         }:
           pkgs.mkShell {
             buildInputs = [
@@ -192,13 +184,15 @@
               pkgs.nodejs
               pkgs.patchelf
               pkgs.ffmpeg-full
+              pkgs.patch-remotion-compositor
               pkgs.remotion-render
             ];
             shellHook = ''
-              export CHROME_PATH=${pkgs.chrome-headless-shell}/bin/chrome-headless-shell
-              echo "remotion-render ready:"
-              echo "  remotion-render ${src} ${composition} ${outName} ${entry}   # render this project"
-              echo "  remotion-render <dir> [comp] [out] [entry]                # render any project"
+              ( cd ${src} && bun install )
+              patch-remotion-compositor ${src}
+              echo "Remotion dev shell ready."
+              echo "Compositor patched. Render with:"
+              echo "  remotion-render ${src} ${entry} ${composition} ${outDir}"
             '';
           };
       };
@@ -210,19 +204,22 @@
       };
     in {
       packages = rec {
+        default = chrome-headless-shell;
         chrome-headless-shell = pkgs.chrome-headless-shell;
-        remotion-demo = self.lib.mkRemotionVideo pkgs {
+        remotion-demo = self.lib.mkRemotionVideoBun pkgs {
           src = ./remotion-demo;
+          entry = "./src/index.tsx";
           composition = "RemotionDemo";
-          outName = "demo.webm";
+          bunNix = ./remotion-demo/bun.nix;
         };
         remotion-render = pkgs.remotion-render;
-        default = chrome-headless-shell;
+        patch-remotion-compositor = pkgs.patch-remotion-compositor;
       };
 
       devShells.default = self.lib.mkRemotionDevShell pkgs {
         src = "./remotion-demo";
         composition = "RemotionDemo";
+        entry = "./src/index.tsx";
       };
     });
 }

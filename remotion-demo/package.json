@@ -2,6 +2,9 @@
   "name": "remotion-demo",
   "version": "1.0.0",
   "private": true,
+  "scripts": {
+    "postinstall": "bun2nix -o bun.nix"
+  },
   "dependencies": {
     "@remotion/cli": "4.0.517",
     "remotion": "4.0.517",
