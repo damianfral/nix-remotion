@@ -8,7 +8,7 @@
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
     flake-utils.url = "github:numtide/flake-utils";
     chrome-headless-shell = {
-      url = "https://storage.googleapis.com/chrome-for-testing-public/149.0.7790.0/linux64/chrome-headless-shell-linux64.zip";
+      url = "https://storage.googleapis.com/chrome-for-testing-public/152.0.7977.64/linux64/chrome-headless-shell-linux64.zip";
       flake = false;
     };
   };
@@ -58,7 +58,7 @@
       overlays.default = final: prev: {
         chrome-headless-shell = final.stdenv.mkDerivation {
           name = "chrome-headless-shell";
-          version = "149.0.7790.0";
+          version = "152.0.7977.64";
           src = inputs.chrome-headless-shell;
           nativeBuildInputs = [final.patchelf];
           dontUnpack = true;
@@ -77,7 +77,7 @@
         remotion-render = with final;
           writeShellScriptBin "remotion-render" ''
             set -euo pipefail
-            export PATH="${final.patchelf}/bin:${bun}/bin:${nodejs}/bin:${ffmpeg_7-full}/bin:$PATH"
+            export PATH="${final.patchelf}/bin:${bun}/bin:${nodejs}/bin:${ffmpeg-full}/bin:$PATH"
             export CHROME_PATH=${chrome-headless-shell}/bin/chrome-headless-shell
             dir="''${1:-./}"
             composition="''${2}"
@@ -88,7 +88,7 @@
             ${self.lib.patchRemotionCompositor final {
               compositorDir = "$PWD/node_modules/@remotion/compositor-linux-x64-gnu";
               chromeHeadlessShell = final.chrome-headless-shell;
-              ffmpeg = ffmpeg_7-full;
+              ffmpeg = ffmpeg-full;
             }}
             ${self.lib.renderRemotion {
               entry = "$entry";
@@ -102,7 +102,7 @@
         patchRemotionCompositor = pkgs: {
           compositorDir,
           chromeHeadlessShell,
-          ffmpeg ? pkgs.ffmpeg_7-full,
+          ffmpeg ? pkgs.ffmpeg-full,
         }: ''
           if [ -f "${compositorDir}/ffmpeg" ]; then
             rm -f "${compositorDir}/ffmpeg" "${compositorDir}/ffprobe"
@@ -163,12 +163,12 @@
             dontConfigure = true;
             buildPhase = ''
               export CHROME_PATH=${pkgs.chrome-headless-shell}/bin/chrome-headless-shell
-              export PATH="${pkgs.patchelf}/bin:${pkgs.bun}/bin:${pkgs.nodejs}/bin:${pkgs.ffmpeg_7-full}/bin:$PATH"
+              export PATH="${pkgs.patchelf}/bin:${pkgs.bun}/bin:${pkgs.nodejs}/bin:${pkgs.ffmpeg-full}/bin:$PATH"
               bun install --frozen-lockfile
               ${self.lib.patchRemotionCompositor pkgs {
                 compositorDir = "$PWD/node_modules/@remotion/compositor-linux-x64-gnu";
                 chromeHeadlessShell = pkgs.chrome-headless-shell;
-                ffmpeg = pkgs.ffmpeg_7-full;
+                ffmpeg = pkgs.ffmpeg-full;
               }}
               mkdir -p "$(dirname "$out/${outName}")"
               ${self.lib.renderRemotion {
@@ -191,7 +191,7 @@
               pkgs.bun
               pkgs.nodejs
               pkgs.patchelf
-              pkgs.ffmpeg_7-full
+              pkgs.ffmpeg-full
               pkgs.remotion-render
             ];
             shellHook = ''

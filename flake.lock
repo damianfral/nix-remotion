@@ -3,14 +3,14 @@
     "chrome-headless-shell": {
       "flake": false,
       "locked": {
-        "lastModified": 1787703219,
-        "narHash": "sha256-PTgNYyUVRj7uanXlL5GMSpZ02FRUv6RCrlJLX8Bl39k=",
+        "lastModified": 1787723494,
+        "narHash": "sha256-/auctTUKM+uS0voA7Hrr78gIwkQAE/fBzUfY/XSho4Y=",
         "type": "tarball",
-        "url": "https://storage.googleapis.com/chrome-for-testing-public/149.0.7790.0/linux64/chrome-headless-shell-linux64.zip"
+        "url": "https://storage.googleapis.com/chrome-for-testing-public/152.0.7977.64/linux64/chrome-headless-shell-linux64.zip"
       },
       "original": {
         "type": "tarball",
-        "url": "https://storage.googleapis.com/chrome-for-testing-public/149.0.7790.0/linux64/chrome-headless-shell-linux64.zip"
+        "url": "https://storage.googleapis.com/chrome-for-testing-public/152.0.7977.64/linux64/chrome-headless-shell-linux64.zip"
       }
     },
     "flake-utils": {
