@@ -206,11 +206,11 @@
       packages = rec {
         default = chrome-headless-shell;
         chrome-headless-shell = pkgs.chrome-headless-shell;
-        remotion-demo = self.lib.mkRemotionVideoBun pkgs {
-          src = ./remotion-demo;
+        remotion-video = self.lib.mkRemotionVideoBun pkgs {
+          src = ./remotion-video;
           entry = "./src/index.tsx";
           composition = "RemotionDemo";
-          bunNix = ./remotion-demo/bun.nix;
+          bunNix = ./remotion-video/bun.nix;
         };
         remotion-render = pkgs.remotion-render;
         patch-remotion-compositor = pkgs.patch-remotion-compositor;
