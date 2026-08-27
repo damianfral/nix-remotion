@@ -1,6 +1,6 @@
 import { AbsoluteFill, useCurrentFrame, interpolate } from "remotion";
 
-export const RemotionDemo: React.FC = () => {
+export const RemotionDemo: React.FC<{ title: string }> = ({ title }) => {
   const frame = useCurrentFrame();
   const opacity = interpolate(frame, [0, 10], [0, 1], {
     extrapolateRight: "clamp",
@@ -18,7 +18,7 @@ export const RemotionDemo: React.FC = () => {
         color: "#111",
       }}
     >
-      nix-remotion
+      {title}
     </AbsoluteFill>
   );
 };

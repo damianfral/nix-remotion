@@ -98,7 +98,8 @@
           dir="$1"
           entry="$2"
           composition="$3"
-          outdir="$4"
+          props="$4"
+          outdir="$5"
           outfile="$outdir/$composition.webm"
           pushd "$dir"
           export PATH="${final.nodejs}/bin:${final.chrome-headless-shell}/bin:$PWD/node_modules/.bin:$dir/node_modules/.bin:$PATH"
@@ -112,7 +113,8 @@
             --chrome-flag=--no-sandbox \
             --chrome-flag=--disable-setuid-sandbox \
             --chrome-flag=--disable-dev-shm-usage \
-            --chrome-flag=--disable-gpu
+            --chrome-flag=--disable-gpu \
+            ''${props:+'--props="$props"'}
           popd
         '';
       };
@@ -144,8 +146,10 @@
           composition,
           entry ? "src/index.tsx",
           bunNix,
+          props ? {},
         }: let
           bunDeps = pkgs.bun2nix.fetchBunDeps {inherit bunNix;};
+          propsFile = pkgs.writeText "remotion-props.json" (builtins.toJSON props);
         in
           pkgs.bun2nix.mkDerivation {
             pname = "remotion-video-${composition}";
@@ -166,7 +170,7 @@
             ];
             buildPhase = ''
               patch-remotion-compositor .
-              remotion-render . "${entry}" "${composition}" "$out"
+              remotion-render . "${entry}" "${composition}" "${propsFile}" "$out"
             '';
             installPhase = "true";
           };
@@ -176,25 +180,29 @@
           composition,
           entry,
           outDir ? "out",
+          props ? {},
         }:
-          pkgs.mkShell {
-            buildInputs = [
-              pkgs.chrome-headless-shell
-              pkgs.bun
-              pkgs.nodejs
-              pkgs.patchelf
-              pkgs.ffmpeg-full
-              pkgs.patch-remotion-compositor
-              pkgs.remotion-render
-            ];
-            shellHook = ''
-              ( cd ${src} && bun install )
-              patch-remotion-compositor ${src}
-              echo "Remotion dev shell ready."
-              echo "Compositor patched. Render with:"
-              echo "  remotion-render ${src} ${entry} ${composition} ${outDir}"
-            '';
-          };
+          let
+            propsFile = pkgs.writeText "remotion-props.json" (builtins.toJSON props);
+          in
+            pkgs.mkShell {
+              buildInputs = [
+                pkgs.chrome-headless-shell
+                pkgs.bun
+                pkgs.nodejs
+                pkgs.patchelf
+                pkgs.ffmpeg-full
+                pkgs.patch-remotion-compositor
+                pkgs.remotion-render
+              ];
+              shellHook = ''
+                ( cd ${src} && bun install )
+                patch-remotion-compositor ${src}
+                echo "Remotion dev shell ready."
+                echo "Compositor patched. Render with:"
+                echo "  remotion-render ${src} ${entry} ${composition} ${propsFile} ${outDir}"
+              '';
+            };
       };
     }
     // flake-utils.lib.eachDefaultSystem (system: let
@@ -211,13 +219,14 @@
           entry = "./src/index.tsx";
           composition = "RemotionDemo";
           bunNix = ./remotion-video/bun.nix;
+          props = { title = "nix-remotion"; };
         };
         remotion-render = pkgs.remotion-render;
         patch-remotion-compositor = pkgs.patch-remotion-compositor;
       };
 
       devShells.default = self.lib.mkRemotionDevShell pkgs {
-        src = "./remotion-demo";
+        src = ./remotion-video;
         composition = "RemotionDemo";
         entry = "./src/index.tsx";
       };
